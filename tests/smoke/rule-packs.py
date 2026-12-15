@@ -154,5 +154,33 @@ build = subprocess.run(["mvn", "-q", "-B", "-o", "compile"], cwd=jee, capture_ou
 expect(build.returncode == 0, "jakarta: compiles against the jakarta APIs alone: "
        + " | ".join(l for l in build.stdout.splitlines() if "ERROR" in l)[:400])
 
+subprocess.run([sys.executable, os.path.join(evals, "make-guava-fixture.py"), os.path.join(work, "guava-project")],
+               check=True, capture_output=True)
+guava = os.path.join(work, "guava-project")
+build = subprocess.run(["mvn", "-q", "-B", "test"], cwd=guava, capture_output=True, text=True)
+expect(build.returncode == 0, "guava-project builds and its tests pass before the pack")
+s = Session(guava)
+error, text = s.tool("apply_rule", {"rule": "com.google.common.base.Joiner.on($s).join($p) :: "
+                                            "$p instanceof java.lang.Iterable<? extends java.lang.CharSequence> => String.join($s, $p) ;;"})
+expect(error and "wildcard type" in text, "a wildcard type in a condition is refused, not silently dropped")
+error, text = s.tool("apply_rule", {"pack": "guava", "max_diff_lines": 1})
+expect(not error and "files changed and saved" in text and "Not covered" in text, "the guava pack applies and adds its notes")
+s.close()
+build = subprocess.run(["mvn", "-q", "-B", "-o", "test"], cwd=guava, capture_output=True, text=True)
+expect(build.returncode == 0, "guava: compiles and the tests pin the same behavior: "
+       + " | ".join(l for l in build.stdout.splitlines() if "ERROR" in l or "FAIL" in l)[:400])
+sys.path.insert(0, evals)
+import importlib
+fixture = importlib.import_module("make-guava-fixture")
+imports = {}
+for name, kept in fixture.KEPT.items():
+    source = open(os.path.join(guava, name)).read()
+    for k in kept:
+        expect(k in source, f"guava: the look-alike stays in {os.path.basename(name)}: {k}")
+for root, _, files in os.walk(os.path.join(guava, "src", "main")):
+    for f in files:
+        imports[f] = sorted(re.findall(r"^import (?:static )?com\.google\.common\.[\w.]*?\.(\w+);", open(os.path.join(root, f)).read(), re.M))
+expect(imports == fixture.IMPORTS_LEFT, f"guava: only the imports of what is left stay: {imports}")
+
 print("RULE-PACKS TEST " + ("FAILED: " + "; ".join(failures) if failures else "PASSED"))
 sys.exit(1 if failures else 0)

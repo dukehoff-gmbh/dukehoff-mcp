@@ -125,6 +125,8 @@ public final class ApplyRuleTool implements Tool {
         PACKS.put("jakarta", "javax to jakarta for Servlet, JSP, EL, Persistence, Validation, Annotation, Inject, CDI, "
                 + "EJB, JAX-RS, Transaction, JAXB, Activation, Mail, JSON-P, JSON-B, JMS, Faces, WebSocket; the JDK's own "
                 + "javax packages and JCache (javax.cache) stay");
+        PACKS.put("guava", "Guava to the JDK where it behaves the same: Strings, Objects, MoreObjects, Preconditions, Charsets, "
+                + "Joiner, ByteStreams, Files, the collection factories; each rewrite only from the Java release that offers it");
     }
 
     /**
