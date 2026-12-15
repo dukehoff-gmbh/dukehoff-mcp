@@ -38,7 +38,7 @@ times in the headers are real. [Task and check](eval/oss-tasks/03-rename-overloa
 | `change_signature` | Adds, removes, reorders, renames or retypes parameters, or changes name, return type or visibility of a method; updates callers and overriders |
 | `safe_delete` | Deletes a type or member only if it is unused; otherwise lists the blocking usages |
 | `inline` | Inlines a method or constant into all usages and removes it |
-| `apply_rule` | Structural search, or search and replace with a NetBeans declarative hint rule (Jackpot) across the workspace; dry run and path scope supported. Tested rule packs instead of a rule: `junit5` (JUnit 4 to 5: assertions with the message moved last, `assertThat` to Hamcrest, annotations) `modernize` (try-with-resources, for-each, `getOrDefault`, `isEmpty`, `valueOf`) and `jakarta` (javax to jakarta for Servlet, JSP, EL, Persistence, Validation, Annotation, Inject, CDI, EJB, JAX-RS, Transaction, JAXB, Activation, Mail, JSON-P, JSON-B, JMS, Faces, WebSocket; the JDK's own javax packages and JCache stay); the result lists what is left for hand edits |
+| `apply_rule` | Structural search, or search and replace with a NetBeans declarative hint rule (Jackpot) across the workspace; dry run and path scope supported. Tested rule packs instead of a rule: `junit5` (JUnit 4 to 5: assertions with the message moved last, `assertThat` to Hamcrest, annotations) `modernize` (try-with-resources, for-each, `getOrDefault`, `isEmpty`, `valueOf`) `jakarta` (javax to jakarta for Servlet, JSP, EL, Persistence, Validation, Annotation, Inject, CDI, EJB, JAX-RS, Transaction, JAXB, Activation, Mail, JSON-P, JSON-B, JMS, Faces, WebSocket; the JDK's own javax packages and JCache stay) and `guava` (Guava to the JDK where it behaves the same: `Strings`, `Objects`, `Preconditions`, `Charsets`, `Joiner`, `ByteStreams`, `Files`, the collection factories, each only from the Java release that offers the replacement); imports a rewrite leaves unused are removed, and the result lists what is left for hand edits |
 | `debug` | Runs a JUnit test under the debugger (Maven, Gradle, or a NetBeans module through Ant) and stops once: at a method, a line or a thrown exception, optionally only where a condition holds. Returns where it stopped, the project's stack, the local variables of the top frames and the values of given expressions; the test JVM ends afterwards |
 | `workspace_status` | Opened projects, source roots, indexing state |
 
@@ -279,8 +279,8 @@ To find who calls or uses a method, field or class, use `find_usages` (`group_by
 calling methods).
 For the same kind of change at many places (migrations, modernizations, replacing an API), use
 `apply_rule`: structural rewrite rules that check types and match whole statements, not text.
-For JUnit 4 to 5, javax to jakarta or a Java modernization, start with `apply_rule` and
-`pack: "junit5"`, `"jakarta"` or `"modernize"` (a dry run first), then finish what the result lists by hand.
+For JUnit 4 to 5, javax to jakarta, Guava to the JDK or a Java modernization, start with `apply_rule` and
+`pack: "junit5"`, `"jakarta"`, `"guava"` or `"modernize"` (a dry run first), then finish what the result lists by hand.
 Before calling a method of the JDK or a dependency whose exact signature you are unsure of, look it
 up with `outline`.
 ```

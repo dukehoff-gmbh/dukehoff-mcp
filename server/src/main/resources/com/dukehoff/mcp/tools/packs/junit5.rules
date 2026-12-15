@@ -7,7 +7,7 @@
 #! Left for hand edits (rules cannot express them):
 #! - @Test(expected = X.class): drop the attribute, wrap the statement in assertThrows(X.class, () -> ...).
 #! - @Test(timeout = ...): @Timeout or assertTimeout; @Rule/@ClassRule: TemporaryFolder -> @TempDir, ExpectedException -> assertThrows, others -> extensions; @RunWith -> @ExtendWith.
-#! - Remove the now unused org.junit imports; in the build, replace junit:junit with org.junit.jupiter:junit-jupiter (and the vintage engine, if any).
+#! - Remove org.junit wildcard imports that are no longer used (single imports the rewrite left unused are removed); in the build, replace junit:junit with org.junit.jupiter:junit-jupiter (and the vintage engine, if any).
 #! - assertThat now comes from org.hamcrest.MatcherAssert: the project needs hamcrest as a test dependency.
 org.junit.Assert.assertEquals($m, $e, $a) :: $m instanceof java.lang.String && $e instanceof long && $a instanceof long => org.junit.jupiter.api.Assertions.assertEquals($e, $a, $m) ;;
 org.junit.Assert.assertEquals($e, $a) :: $e instanceof long && $a instanceof long => org.junit.jupiter.api.Assertions.assertEquals($e, $a) ;;

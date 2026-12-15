@@ -125,6 +125,8 @@ public final class ApplyRuleTool implements Tool {
         PACKS.put("jakarta", "javax to jakarta for Servlet, JSP, EL, Persistence, Validation, Annotation, Inject, CDI, "
                 + "EJB, JAX-RS, Transaction, JAXB, Activation, Mail, JSON-P, JSON-B, JMS, Faces, WebSocket; the JDK's own "
                 + "javax packages and JCache (javax.cache) stay");
+        PACKS.put("guava", "Guava to the JDK where it behaves the same: Strings, Objects, MoreObjects, Preconditions, Charsets, "
+                + "Joiner, ByteStreams, Files, the collection factories; each rewrite only from the Java release that offers it");
     }
 
     /**
@@ -179,6 +181,10 @@ public final class ApplyRuleTool implements Tool {
         // without ";;" the text is taken as a bare pattern and conditions after "::" are not understood
         if (!rule.endsWith(";;")) {
             rule = rule + " ;;";
+        }
+        String unsupported = unsupported(rule);
+        if (unsupported != null) {
+            return Result.error(unsupported);
         }
         // Jackpot understands more than Java ($mods$, class members, annotations), so javac's view of the
         // rule only explains a rule that matches nothing or that Jackpot cannot read either
@@ -304,7 +310,7 @@ public final class ApplyRuleTool implements Tool {
                     continue;
                 }
                 String old = read(fo);
-                String changed = mr.getResultingSource(fo);
+                String changed = withoutStaleImports(old, mr.getResultingSource(fo));
                 if (!old.equals(changed)) {
                     before.put(fo, old);
                     planned.put(fo, changed);
@@ -331,7 +337,14 @@ public final class ApplyRuleTool implements Tool {
             after = new LinkedHashMap<>();
             Set<URL> urls = new LinkedHashSet<>();
             for (FileObject fo : before.keySet()) {
-                after.put(fo, read(fo));
+                String text = read(fo);
+                String cleaned = withoutStaleImports(before.get(fo), text);
+                if (!cleaned.equals(text)) {
+                    try (java.io.OutputStream out = fo.getOutputStream()) {
+                        out.write(cleaned.getBytes(FileEncodingQuery.getEncoding(fo)));
+                    }
+                }
+                after.put(fo, cleaned);
                 urls.add(fo.toURL());
             }
             RefactoringRunner.reindex(roots, urls);
@@ -427,6 +440,98 @@ public final class ApplyRuleTool implements Tool {
             }
         }
         return null;
+    }
+
+    /**
+     * Rejects what NetBeans' rule parser cannot read without saying so: a wildcard type in a condition
+     * ({@code $x instanceof java.lang.Iterable<? extends CharSequence>}) drops that rule and every rule after it.
+     *
+     * @return a message for the agent, or {@code null}
+     */
+    static String unsupported(String rules) {
+        int n = 0;
+        for (String rule : rules.split(";;")) {
+            if (rule.isBlank()) {
+                continue;
+            }
+            n++;
+            String code = STRING_LITERAL.matcher(rule).replaceAll("\"\"");
+            int arrow = code.indexOf("=>");
+            String left = arrow < 0 ? code : code.substring(0, arrow);
+            String right = arrow < 0 ? "" : code.substring(arrow + 2);
+            for (String part : new String[]{left, right}) {
+                int conditions = part.indexOf("::");
+                if (conditions >= 0 && WILDCARD.matcher(part.substring(conditions)).find()) {
+                    return "Rule " + n + " has a wildcard type (?) in a condition: '" + rule.strip() + "'. NetBeans' rule "
+                            + "parser would silently drop it and every rule after it. Use a concrete type argument, e.g. "
+                            + "$x instanceof java.lang.Iterable<java.lang.String>.";
+                }
+            }
+        }
+        return null;
+    }
+
+    private static final Pattern STRING_LITERAL = Pattern.compile("\"(\\\\.|[^\"\\\\])*\"");
+    private static final Pattern WILDCARD = Pattern.compile("[<,]\\s*\\?");
+    private static final Pattern IMPORT = Pattern.compile("\\s*import\\s+(static\\s+)?[\\w.]+\\s*;\\s*");
+    private static final Pattern PACKAGE = Pattern.compile("\\s*package\\s+[\\w.]+\\s*;\\s*");
+
+    /**
+     * {@code after} without the imports the rewrite left unused: those whose simple name occurred in the code before
+     * and occurs nowhere now, except qualified. The text decides (a name in a comment or string keeps its import), so an import still
+     * in use is never removed, and imports that were unused before stay as they were.
+     */
+    static String withoutStaleImports(String before, String after) {
+        String oldCode = code(before);
+        String newCode = code(after);
+        String[] lines = after.split("\n", -1);
+        int lastImport = -1;
+        boolean[] stale = new boolean[lines.length];
+        boolean any = false;
+        for (int i = 0; i < lines.length; i++) {
+            if (!IMPORT.matcher(lines[i]).matches()) {
+                continue;
+            }
+            lastImport = i;
+            String name = lines[i].strip();
+            name = name.substring(name.lastIndexOf('.') + 1, name.length() - 1).strip();
+            // after a dot the name is qualified (java.util.Objects) and does not use the import
+            Pattern word = Pattern.compile("(?<![\\w$.])" + Pattern.quote(name) + "(?![\\w$])");
+            stale[i] = !name.equals("*") && word.matcher(oldCode).find() && !word.matcher(newCode).find();
+            any |= stale[i];
+        }
+        if (!any) {
+            return after;
+        }
+        StringBuilder sb = new StringBuilder();
+        boolean blank = false;
+        for (int i = 0; i < lines.length; i++) {
+            if (stale[i]) {
+                continue;
+            }
+            boolean isBlank = lines[i].isBlank();
+            // no run of blank lines where removed imports were
+            if (isBlank && blank && i <= lastImport + 1) {
+                continue;
+            }
+            blank = isBlank;
+            sb.append(lines[i]);
+            if (i < lines.length - 1) {
+                sb.append('\n');
+            }
+        }
+        return sb.toString();
+    }
+
+    /** The text without its package and import lines. */
+    private static String code(String text) {
+        StringBuilder sb = new StringBuilder();
+        for (String line : text.split("\n")) {
+            if (!IMPORT.matcher(line).matches() && !PACKAGE.matcher(line).matches()) {
+                sb.append(line).append('\n');
+            }
+        }
+        return sb.toString();
     }
 
     private static String read(FileObject fo) throws IOException {

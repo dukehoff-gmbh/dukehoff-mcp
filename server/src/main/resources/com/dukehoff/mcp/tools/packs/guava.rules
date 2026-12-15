@@ -1,0 +1,64 @@
+#
+# Copyright 2026 Dukehoff GmbH
+# SPDX-License-Identifier: Apache-2.0
+#
+# Guava to the JDK: Strings, Objects, MoreObjects, Preconditions, Charsets, Joiner, ByteStreams, Files and
+# the collection factories, where the JDK behaves the same. Each rule names the Java release it needs.
+# Lines starting with #! are shown with the result.
+#! Left as they are, on purpose: calls whose argument would be evaluated twice (Strings.isNullOrEmpty(next())),
+#! Joiner over elements that are not CharSequences, checkNotNull/checkArgument with a %s template and arguments,
+#! ByteStreams.copy on channels, and rewrites the project's Java release does not offer yet.
+#! checkArgument/checkState with a message now build the message only when the check fails.
+#! Not covered: ImmutableList/Set/Map (List.of and Map.of refuse contains(null) and change the declared type),
+#! Optional, Splitter, Multimap, Cache, EventBus. Afterwards look for what is left with find_usages or a search for
+#! "com.google.common", and remove the dependency from the build once nothing is.
+#
+# Strings
+com.google.common.base.Strings.isNullOrEmpty($s) :: elementKindMatches($s, ElementKind.LOCAL_VARIABLE, ElementKind.PARAMETER, ElementKind.FIELD) => ($s == null || $s.isEmpty()) ;;
+com.google.common.base.Strings.emptyToNull($s) :: elementKindMatches($s, ElementKind.LOCAL_VARIABLE, ElementKind.PARAMETER, ElementKind.FIELD) => ($s == null || $s.isEmpty() ? null : $s) ;;
+com.google.common.base.Strings.nullToEmpty($s) :: sourceVersionGE(9) => java.util.Objects.requireNonNullElse($s, "") ;;
+com.google.common.base.Strings.repeat($s, $n) :: sourceVersionGE(11) => $s.repeat($n) ;;
+# Objects, MoreObjects
+com.google.common.base.Objects.equal($a, $b) => java.util.Objects.equals($a, $b) ;;
+com.google.common.base.Objects.hashCode($args$) => java.util.Objects.hash($args$) ;;
+com.google.common.base.MoreObjects.firstNonNull($a, $b) :: sourceVersionGE(9) => java.util.Objects.requireNonNullElse($a, $b) ;;
+# Preconditions
+com.google.common.base.Preconditions.checkNotNull($x) => java.util.Objects.requireNonNull($x) ;;
+com.google.common.base.Preconditions.checkNotNull($x, $m) :: $m instanceof java.lang.String => java.util.Objects.requireNonNull($x, $m) ;;
+com.google.common.base.Preconditions.checkArgument($c); => if (!$c) throw new IllegalArgumentException(); ;;
+com.google.common.base.Preconditions.checkArgument($c, $m); :: $m instanceof java.lang.String => if (!$c) throw new IllegalArgumentException($m); ;;
+com.google.common.base.Preconditions.checkState($c); => if (!$c) throw new IllegalStateException(); ;;
+com.google.common.base.Preconditions.checkState($c, $m); :: $m instanceof java.lang.String => if (!$c) throw new IllegalStateException($m); ;;
+com.google.common.base.Preconditions.checkElementIndex($i, $size) :: sourceVersionGE(9) => java.util.Objects.checkIndex($i, $size) ;;
+# Charsets
+com.google.common.base.Charsets.UTF_8 => java.nio.charset.StandardCharsets.UTF_8 ;;
+com.google.common.base.Charsets.US_ASCII => java.nio.charset.StandardCharsets.US_ASCII ;;
+com.google.common.base.Charsets.ISO_8859_1 => java.nio.charset.StandardCharsets.ISO_8859_1 ;;
+com.google.common.base.Charsets.UTF_16 => java.nio.charset.StandardCharsets.UTF_16 ;;
+com.google.common.base.Charsets.UTF_16BE => java.nio.charset.StandardCharsets.UTF_16BE ;;
+com.google.common.base.Charsets.UTF_16LE => java.nio.charset.StandardCharsets.UTF_16LE ;;
+# Joiner
+com.google.common.base.Joiner.on($sep).join($parts) :: $sep instanceof java.lang.String && $parts instanceof java.lang.Iterable<java.lang.String> => String.join($sep, $parts) ;;
+com.google.common.base.Joiner.on($sep).join($parts) :: $sep instanceof char && $parts instanceof java.lang.Iterable<java.lang.String> => String.join(String.valueOf($sep), $parts) ;;
+# ByteStreams, Files
+com.google.common.io.ByteStreams.toByteArray($in) :: $in instanceof java.io.InputStream && sourceVersionGE(9) => $in.readAllBytes() ;;
+com.google.common.io.ByteStreams.copy($in, $out) :: $in instanceof java.io.InputStream && $out instanceof java.io.OutputStream && sourceVersionGE(9) => $in.transferTo($out) ;;
+com.google.common.io.ByteStreams.nullOutputStream() :: sourceVersionGE(11) => java.io.OutputStream.nullOutputStream() ;;
+com.google.common.io.Files.asCharSource($f, $cs).read() => new String(java.nio.file.Files.readAllBytes($f.toPath()), $cs) ;;
+com.google.common.io.Files.toString($f, $cs) => new String(java.nio.file.Files.readAllBytes($f.toPath()), $cs) ;;
+com.google.common.io.Files.write($data, $f); :: $data instanceof byte[] => java.nio.file.Files.write($f.toPath(), $data); ;;
+# Collection factories
+com.google.common.collect.Lists.newArrayList() => new java.util.ArrayList<>() ;;
+com.google.common.collect.Lists.newArrayList($c) :: $c instanceof java.util.Collection => new java.util.ArrayList<>($c) ;;
+com.google.common.collect.Lists.newArrayListWithCapacity($n) => new java.util.ArrayList<>($n) ;;
+com.google.common.collect.Lists.newLinkedList() => new java.util.LinkedList<>() ;;
+com.google.common.collect.Maps.newHashMap() => new java.util.HashMap<>() ;;
+com.google.common.collect.Maps.newHashMap($m) :: $m instanceof java.util.Map => new java.util.HashMap<>($m) ;;
+com.google.common.collect.Maps.newLinkedHashMap() => new java.util.LinkedHashMap<>() ;;
+com.google.common.collect.Maps.newTreeMap() => new java.util.TreeMap<>() ;;
+com.google.common.collect.Maps.newConcurrentMap() => new java.util.concurrent.ConcurrentHashMap<>() ;;
+com.google.common.collect.Maps.newHashMapWithExpectedSize($n) :: sourceVersionGE(19) => java.util.HashMap.newHashMap($n) ;;
+com.google.common.collect.Sets.newHashSet() => new java.util.HashSet<>() ;;
+com.google.common.collect.Sets.newHashSet($c) :: $c instanceof java.util.Collection => new java.util.HashSet<>($c) ;;
+com.google.common.collect.Sets.newLinkedHashSet() => new java.util.LinkedHashSet<>() ;;
+com.google.common.collect.Sets.newTreeSet() => new java.util.TreeSet<>() ;;
